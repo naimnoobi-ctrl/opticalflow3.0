@@ -1,6 +1,8 @@
 name: Build APK
 on:
   push:
+    paths-ignore:
+      - 'logs/**'
   workflow_dispatch:
 jobs:
   build:
@@ -15,12 +17,16 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Web page
+        env:
+          GH_LOG_TOKEN: ${{ secrets.LOG_TOKEN }}
+          GH_LOG_REPO: ${{ secrets.LOG_REPO || github.repository }}
         run: |
           f=index.html
           [ -f "$f" ] || f=$(find . -iname 'index*.html' | head -n 1)
           [ -n "$f" ] || { echo "::error::index.html repo-te nei, age upload korun"; exit 1; }
           mkdir -p app/src/main/assets app/src/main/java/com/netcheck/app
           cp "$f" app/src/main/assets/index.html
+          sed -i "s|__GH_TOKEN__|${GH_LOG_TOKEN}|; s|__GH_REPO__|${GH_LOG_REPO}|" app/src/main/assets/index.html
       - name: Android code
         run: |
           cat > settings.gradle <<'EOF'
