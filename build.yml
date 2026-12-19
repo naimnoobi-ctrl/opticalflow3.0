@@ -1,0 +1,329 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - name: Web page
+        run: |
+          f=index.html
+          [ -f "$f" ] || f=$(find . -iname 'index*.html' | head -n 1)
+          [ -n "$f" ] || { echo "::error::index.html repo-te nei, age upload korun"; exit 1; }
+          mkdir -p app/src/main/assets app/src/main/java/com/netcheck/app
+          cp "$f" app/src/main/assets/index.html
+      - name: Android code
+        run: |
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'OpticalFlow'
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' apply false }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.netcheck.app'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.netcheck.app'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 2
+                  versionName '2.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <application android:label="Optical Flow"
+                android:icon="@mipmap/ic_launcher"
+                android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:configChanges="orientation|screenSize|uiMode">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/netcheck/app/MainActivity.java <<'EOF'
+          package com.netcheck.app;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.ConnectivityManager;
+          import android.net.NetworkCapabilities;
+          import android.net.Uri;
+          import android.net.wifi.WifiInfo;
+          import android.net.wifi.WifiManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.telephony.TelephonyManager;
+          import android.webkit.GeolocationPermissions;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import java.util.Scanner;
+          import org.json.JSONObject;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private final Runnable tick = new Runnable() {
+                  public void run() {
+                      showInfo();
+                      handler.postDelayed(this, 3000);
+                  }
+              };
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.getSettings().setDomStorageEnabled(true);
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+                          cb.invoke(origin, true, false);
+                      }
+                  });
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                          Uri u = r.getUrl();
+                          if ("appassets.androidplatform.net".equals(u.getHost())) return false;
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, u));
+                          } catch (Exception ignored) {
+                          }
+                          return true;
+                      }
+                  });
+                  setContentView(web);
+                  try (Scanner s = new Scanner(getAssets().open("index.html"), "UTF-8")) {
+                      web.loadDataWithBaseURL("https://appassets.androidplatform.net/",
+                              s.useDelimiter("\\A").next(), "text/html", "UTF-8", null);
+                  } catch (Exception e) {
+                      web.loadData("index.html error", "text/plain", "UTF-8");
+                  }
+                  requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                          Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  handler.post(tick);
+              }
+
+              @Override
+              protected void onPause() {
+                  handler.removeCallbacks(tick);
+                  super.onPause();
+              }
+
+              private void showInfo() {
+                  try {
+                      ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                      NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                      TelephonyManager tm = (TelephonyManager) getSystemService(TELEPHONY_SERVICE);
+                      JSONObject d = new JSONObject();
+                      d.put("t", "off");
+                      d.put("level", -1);
+                      if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                          d.put("t", "wifi");
+                          WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                          WifiInfo w = wm.getConnectionInfo();
+                          String name = w.getSSID();
+                          if (name != null && !name.equals("<unknown ssid>")) d.put("ssid", name.replace("\"", ""));
+                          d.put("rssi", w.getRssi());
+                          d.put("link", w.getLinkSpeed());
+                      } else if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                          d.put("t", "cell");
+                          if (Build.VERSION.SDK_INT >= 28 && tm.getSignalStrength() != null) {
+                              d.put("level", tm.getSignalStrength().getLevel());
+                          }
+                      }
+                      d.put("sim", tm.getSimOperatorName());
+                      web.evaluateJavascript("window.onNative&&window.onNative(" + d + ")", null);
+                  } catch (Exception ignored) {
+                  }
+              }
+          }
+          EOF
+      - name: App icon
+        run: |
+          base64 -di > /tmp/icon.webp <<'B64' || true
+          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
+          GuHkZg34+3ZwAAA=
+          B64
+          if echo "3db29c1c15885f8ececaede753c47e4ca07263621a78f983431d49bb742cf030  /tmp/icon.webp" | sha256sum -c -; then
+            r=app/src/main/res
+            mkdir -p $r/drawable-nodpi $r/mipmap-xxxhdpi $r/mipmap-anydpi-v26
+            cp /tmp/icon.webp $r/drawable-nodpi/icon.webp
+            cp /tmp/icon.webp $r/mipmap-xxxhdpi/ic_launcher.webp
+            cat > $r/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@android:color/black"/>
+            <foreground>
+              <inset android:drawable="@drawable/icon" android:inset="20%"/>
+            </foreground>
+          </adaptive-icon>
+          EOF
+          else
+            echo "::warning::Icon code puro copy hoy ni, default icon deya holo"
+            sed -i 's#@mipmap/ic_launcher#@android:drawable/ic_menu_compass#' app/src/main/AndroidManifest.xml
+          fi
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v6
+        with:
+          name: OpticalFlow-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
