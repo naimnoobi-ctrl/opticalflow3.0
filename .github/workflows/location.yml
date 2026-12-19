@@ -78,3 +78,4 @@ jobs:
             --mail-from "$MAIL_USER" --mail-rcpt "$MAIL_USER" \
             --user "$MAIL_USER:$MAIL_PASS" -T mail.txt
           echo "Email pathano holo" >> "$GITHUB_STEP_SUMMARY"
+          # end of file
