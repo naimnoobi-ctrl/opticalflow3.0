@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Optical Flow</title>
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#110303;--ink:#fff;--dim:#c4a5a5;--red:#ff1414;--line:#a30d0d}
+[hidden]{display:none!important}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:20px 16px 40px;max-width:460px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:1.4rem;color:var(--red)}
+h1 small{font-size:.7rem;color:var(--ink);border:1px solid var(--red);border-radius:6px;padding:1px 6px;vertical-align:middle}
+h2{font-size:1.05rem}
+.dim{color:var(--dim);font-size:.85rem}
+a{color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.row b{text-align:right;overflow-wrap:anywhere}
+.cur{background:#3a0707;border-radius:8px;padding:4px 8px;margin:0 -8px}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:12px;color:var(--red)}
+.num{font-size:2.6rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+button{width:100%;margin-top:12px;padding:14px;border:0;border-radius:12px;font:600 1rem system-ui,sans-serif;background:var(--red);color:var(--bg);cursor:pointer}
+button.alt{background:none;color:var(--ink);border:2px solid var(--red)}
+button:disabled{opacity:.5}
+.ic{width:auto;margin:0;padding:6px 12px;font-size:1.3rem;background:none;color:var(--ink);border:2px solid var(--line)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{flex:1;width:auto;margin-top:8px;padding:10px;background:none;color:var(--ink);border:2px solid var(--line)}
+.seg button.on{background:var(--red);color:var(--bg);border-color:var(--red)}
+#hero{display:flex;align-items:center;gap:14px;margin-top:12px}
+#emo{font-size:3.4rem;line-height:1}
+@keyframes drop{from{transform:translateY(-70px) scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+@keyframes sway{0%,100%{transform:translateX(-6px)}50%{transform:translateX(6px)}}
+@keyframes float{0%,100%{transform:translateY(0);filter:drop-shadow(0 0 4px #ff1414)}50%{transform:translateY(-10px);filter:drop-shadow(0 0 16px #ff1414)}}
+.a0{animation:drop .7s ease-out,sway 2.4s ease-in-out .7s infinite}
+.a1{animation:drop .7s ease-out,shake .5s ease-in-out .7s 4}
+.a2{animation:drop .7s ease-out,bounce 1.2s ease-in-out .7s infinite}
+.a3{animation:drop .7s ease-out,float 2s ease-in-out .7s infinite}
+@media(prefers-reduced-motion:reduce){#emo{animation:none!important}}
+input{width:100%;margin-top:8px;padding:10px;border-radius:10px;border:2px solid var(--line);background:#000;color:var(--ink);font:inherit}
+.native #netrow{display:none}
+</style>
+</head>
+<body>
+<header><h1>Optical Flow <small>v2</small></h1><button class="ic" id="gear">⚙</button></header>
+
+<div id="home">
+<p class="dim" id="status"></p>
+<div id="hero" hidden><div id="emo"></div><div><b id="qn"></b><div class="dim" id="qr"></div></div></div>
+
+<section class="card" id="native" hidden>
+  <div class="row"><span data-t="net"></span><b id="nt"></b></div>
+  <div class="row"><span data-t="wname"></span><b id="ns"></b></div>
+  <div class="row"><span data-t="sig"></span><b id="ng"></b></div>
+  <div class="row"><span data-t="sim"></span><b id="nm"></b></div>
+</section>
+
+<section class="card">
+  <div class="row" id="netrow"><span data-t="net"></span><b id="type"></b></div>
+  <div class="row"><span>ISP</span><b id="isp">–</b></div>
+  <div class="row"><span data-t="ip"></span><b id="ip">–</b></div>
+  <div class="row"><span data-t="iploc"></span><b id="loc">–</b></div>
+  <div class="row"><span data-t="addr"></span><b id="addr">–</b></div>
+  <div class="row"><span data-t="map"></span><b id="mapl">–</b></div>
+  <div class="row"><span data-t="ping"></span><b id="ping">–</b></div>
+  <div class="row"><span data-t="jit"></span><b id="jit">–</b></div>
+</section>
+
+<section class="card big">
+  <div><span data-t="dl"></span><div class="num" id="down">–</div><span class="un"></span></div>
+  <div><span data-t="ul"></span><div class="num" id="up">–</div><span class="un"></span></div>
+</section>
+
+<button id="start"></button>
+<button id="more" class="alt" disabled></button>
+<div id="details" hidden></div>
+</div>
+
+<section id="settings" hidden>
+  <h2 style="margin-top:16px" data-t="settings"></h2>
+  <div class="card"><b data-t="lang"></b><div class="seg" id="langs"></div></div>
+  <div class="card"><b data-t="unit"></b><div class="seg" id="units"></div></div>
+  <div class="card"><b data-t="logt"></b><div class="seg" id="logseg"></div>
+    <input id="repo" placeholder="owner/repo" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <input id="tok" type="password" placeholder="github_pat_…" autocomplete="off">
+    <p class="dim" style="margin-top:8px" data-t="loghint"></p></div>
+  <button id="back" class="alt" data-t="back"></button>
+</section>
+
+<script>
+const $ = id => document.getElementById(id), CF = 'https://speed.cloudflare.com';
+// [bangla, english, japanese]
+const T = {
+  start:['টেস্ট শুরু','Start test','テスト開始'], again:['আবার টেস্ট','Test again','もう一度テスト'],
+  more:['আরও তথ্য','More details','詳細'], back:['ফিরে যান','Back','戻る'],
+  settings:['সেটিংস','Settings','設定'], lang:['ভাষা','Language','言語'], unit:['গতির একক','Speed unit','速度の単位'],
+  hint:['“টেস্ট শুরু” চাপুন। একবার টেস্টে প্রায় 90 MB পর্যন্ত ডেটা লাগতে পারে।','Tap “Start test”. One test can use up to about 90 MB of data.','「テスト開始」を押してください。1回のテストで最大約90MBのデータを使います。'],
+  s1:['IP ও পিং যাচাই হচ্ছে…','Checking IP and ping…','IPとpingを確認中…'],
+  s2:['ডাউনলোড টেস্ট চলছে…','Download test running…','ダウンロードをテスト中…'],
+  s3:['আপলোড টেস্ট চলছে…','Upload test running…','アップロードをテスト中…'],
+  s4:['টেস্ট শেষ।','Test finished.','テスト完了。'],
+  s5:['কিছু টেস্ট ব্যর্থ হয়েছে। VPN/অ্যাড ব্লকার বন্ধ করে আবার চেষ্টা করুন।','Some tests failed. Turn off VPN/ad blocker and try again.','一部のテストに失敗しました。VPN/広告ブロッカーをオフにして再試行してください。'],
+  s6:['ইন্টারনেট নেই। WiFi বা ডেটা চালু করুন।','No internet. Turn on WiFi or mobile data.','インターネットに接続されていません。WiFiまたはモバイルデータをオンにしてください。'],
+  s7:['টেস্ট চালানো যায়নি। ব্রাউজার আপডেট করে আবার চেষ্টা করুন।','Test could not run. Update your browser and try again.','テストを実行できませんでした。ブラウザを更新して再試行してください。'],
+  net:['নেটওয়ার্ক','Network','ネットワーク'], wifi:['WiFi','WiFi','WiFi'],
+  mobile:['মোবাইল ডেটা (SIM)','Mobile data (SIM)','モバイルデータ (SIM)'], offline:['অফলাইন','Offline','オフライン'],
+  unk:['ব্রাউজার জানে না','Unknown','不明'], wname:['WiFi-এর নাম','WiFi name','WiFi名'],
+  sig:['সিগন্যাল','Signal','電波強度'], link:['লিংক','link','リンク'],
+  needloc:['লোকেশন চালু করুন','Turn on location','位置情報をオンにしてください'],
+  sim:['সিম কোম্পানি','SIM company','SIM事業者'], ip:['IP অ্যাড্রেস','IP address','IPアドレス'],
+  iploc:['লোকেশন (IP থেকে)','Location (from IP)','場所 (IPから)'], addr:['ঠিকানা (GPS)','Address (GPS)','住所 (GPS)'],
+  map:['ম্যাপ লিংক','Map link','地図リンク'], openmap:['ম্যাপে খুলুন','Open in Maps','地図で開く'],
+  getloc:['লোকেশন নেওয়া হচ্ছে…','Getting location…','位置情報を取得中…'],
+  noloc:['লোকেশন পাওয়া যায়নি। GPS ও অনুমতি চালু করুন।','No location. Turn on GPS and allow permission.','位置情報なし。GPSと権限をオンにしてください。'],
+  ping:['পিং','Ping','Ping'], jit:['জিটার','Jitter','ジッター'],
+  dl:['ডাউনলোড','Download','ダウンロード'], ul:['আপলোড','Upload','アップロード'],
+  fail:['ব্যর্থ','Fail','失敗'], na:['পাওয়া যায়নি','Not found','取得できません'],
+  qt:['নেট কোয়ালিটি','Net quality','回線品質'],
+  q0:['ধীর','Slow','遅い'], q1:['ভালো','Good','良い'], q2:['আরও ভালো','Better','より良い'], q3:['সেরা','Best','最高'],
+  note:['পিং আসল (অ্যাপের ওয়েবসাইট পর্যন্ত)। ডাউনলোড/আপলোডের সময় আপনার নেট স্পিড থেকে আন্দাজ করা, অ্যাপের নিজের সার্ভারের স্পিড নয়।','Ping is real (to each app’s website). Download/upload time is estimated from your own speed, not the app’s server speed.','pingは実測値（各アプリのサイトまで）です。ダウンロード/アップロード時間はあなたの回線速度からの推定で、各アプリのサーバー速度ではありません。'],
+  chk:['যাচাই হচ্ছে…','checking…','確認中…'], nochk:['যাচাই করা যায়নি','could not check','確認できません'],
+  real:['বাস্তব','actual','実測'], vq:['ভিডিও কোয়ালিটি','Video quality','動画画質'], orless:['বা কম','or lower','以下'],
+  ff:['গেমের ভেতরের পিং আলাদা হতে পারে।','In-game ping may differ.','ゲーム内のpingは異なる場合があります。'],
+  page:['ওয়েব পেজ','Web page','Webページ'], photo:['ছবি','Photo','写真'], video:['ভিডিও','Video','動画'],
+  reel:['রিল','Reel','リール'], file:['ফাইল','File','ファイル'], update:['গেম আপডেট','Game update','ゲーム更新'],
+  data:['গেম ডেটা','Game data','ゲームデータ'],
+  sec:['সেকেন্ড','sec','秒'], min:['মিনিট','min','分'], hr:['ঘণ্টা','hr','時間'],
+  lt1:['১ সেকেন্ডের কম','under 1 sec','1秒未満'],
+  logt:['লোকেশন লগ (GitHub)','Location log (GitHub)','位置情報ログ (GitHub)'],
+  on:['চালু','On','オン'], off:['বন্ধ','Off','オフ'],
+  loghint:['প্রতিটি টেস্টের পর লোকেশন ও ম্যাপ লিংক GitHub Actions-এ নোট হিসেবে (ও ইমেইলে) যাবে। টোকেন: GitHub → Settings → Developer settings → Fine-grained tokens, শুধু এই repo, Actions: Read and write। টোকেন শুধু এই ফোনে থাকে।','After each test, the location and map link go to GitHub Actions as a note (and by email). Token: GitHub → Settings → Developer settings → Fine-grained tokens, this repo only, Actions: Read and write. The token stays only on this phone.','各テストの後、位置情報と地図リンクがGitHub Actionsにメモとして（メールでも）送られます。トークン：GitHub → Settings → Developer settings → Fine-grained tokens、このリポジトリのみ、Actions: Read and write。トークンはこの端末にのみ保存されます。'],
+  g1:['GitHub-এ লোকেশন পাঠানো হচ্ছে…','Sending location to GitHub…','GitHubへ位置情報を送信中…'],
+  g2:['GitHub-এ লোকেশন পাঠানো হয়েছে ✓','Location sent to GitHub ✓','GitHubへ位置情報を送信しました ✓'],
+  g3:['GitHub-এ লোকেশন পাঠানো যায়নি','Could not send location to GitHub','GitHubへ位置情報を送れませんでした']
+};
+const U = {'Mbps':1, 'MB/s':.125, 'Kbps':1000, 'KB/s':125};
+const E = ['🐢','😦','😬','👻'], RG = ['<80','80–100','100–200','200–320+'];
+const A = [
+  ['Google','https://www.google.com/generate_204','page',2,'photo',5],
+  ['YouTube','https://www.youtube.com/generate_204','video',150,'video',100],
+  ['TikTok','https://www.tiktok.com/favicon.ico','video',10,'video',50],
+  ['Instagram','https://www.instagram.com/favicon.ico','reel',15,'reel',30],
+  ['Facebook','https://www.facebook.com/favicon.ico','video',50,'photo',5],
+  ['Browser',CF+'/__down?bytes=0','page',3,'file',10],
+  ['Free Fire','https://ff.garena.com/favicon.ico','update',500,'data',1],
+  ['Drive','https://drive.google.com/favicon.ico','file',1000,'file',1000],
+  ['Telegram','https://telegram.org/favicon.ico','file',500,'file',500]
+];
+let S = {lang:'bn', unit:'Mbps', log:false, repo:'naimnoobi-ctrl/opticalflow', tok:''}, R = {}, N = null, P = [], stKey = 'hint', stX = '', qIdx = -1, ran = false;
+try { Object.assign(S, JSON.parse(localStorage.getItem('of2'))); } catch (e) {}
+if (!['bn','en','ja'].includes(S.lang)) S.lang = 'bn';
+if (!(S.unit in U)) S.unit = 'Mbps';
+const t = k => T[k][['bn','en','ja'].indexOf(S.lang)];
+const save = () => { try { localStorage.setItem('of2', JSON.stringify(S)); } catch (e) {} };
+const fm = v => { const x = v * U[S.unit]; return x >= 100 ? Math.round(x) : x.toFixed(1); };
+const sv = v => v === undefined ? '–' : v === null ? t('fail') : fm(v);
+const qi = v => v >= 200 ? 3 : v >= 100 ? 2 : v >= 80 ? 1 : 0;
+
+function status(k, x = ''){ stKey = k; stX = x; $('status').textContent = t(k) + x; }
+function renderNums(){
+  $('down').textContent = sv(R.d); $('up').textContent = sv(R.u);
+  document.querySelectorAll('.un').forEach(e => e.textContent = S.unit);
+}
+function netType(){
+  const c = navigator.connection, y = c && c.type;
+  $('type').textContent = !navigator.onLine ? t('offline') : y === 'wifi' ? t('wifi') : y === 'cellular' ? t('mobile') : t('unk');
+}
+function renderNative(){
+  if (!N) return;
+  document.body.classList.add('native'); $('native').hidden = false;
+  const w = N.t === 'wifi';
+  $('nt').textContent = w ? t('wifi') : N.t === 'cell' ? t('mobile') : t('offline');
+  $('ns').textContent = w ? (N.ssid || t('needloc')) : '–';
+  $('ng').textContent = w ? N.rssi + ' dBm (' + t('link') + ' ' + N.link + ' Mbps)' : N.t === 'cell' && N.level >= 0 ? N.level + '/4' : '–';
+  $('nm').textContent = N.sim || '–';
+}
+window.onNative = d => { N = d; renderNative(); };
+addEventListener('online', netType); addEventListener('offline', netType);
+
+function hero(anim = true){
+  if (typeof R.d !== 'number') return;
+  const i = qi(R.d), e = $('emo');
+  $('hero').hidden = false;
+  $('qn').textContent = t('qt') + ': ' + t('q' + i);
+  $('qr').textContent = RG[i] + ' Mbps';
+  e.textContent = E[i];
+  if (anim || qIdx !== i) { e.className = ''; void e.offsetWidth; e.className = 'a' + i; }
+  qIdx = i;
+}
+
+const mbs = mb => mb >= 1000 ? mb / 1000 + ' GB' : mb + ' MB';
+const tm = (mb, v) => {
+  if (v === undefined) return '–'; if (!v) return t('fail');
+  const s = mb * 8 / v;
+  return s < 1 ? t('lt1') : s < 60 ? Math.round(s) + ' ' + t('sec') : s < 3600 ? (s / 60).toFixed(1) + ' ' + t('min') : (s / 3600).toFixed(1) + ' ' + t('hr');
+};
+const rs = v => v === undefined ? '–' : v ? fm(v) + ' ' + S.unit : t('fail');
+function details(){
+  let h = '<section class="card"><h2>' + t('qt') + '</h2>' +
+    [0,1,2,3].map(i => '<div class="row' + (i === qIdx ? ' cur' : '') + '"><span>' + E[i] + ' ' + t('q' + i) + '</span><b>' + RG[i] + ' Mbps</b></div>').join('') +
+    '</section><p class="card dim">' + t('note') + '</p>';
+  A.forEach((a, i) => {
+    const real = a[0] === 'Browser';
+    h += '<section class="card"><h2>' + a[0] + '</h2><div class="row"><span>' + t('ping') + '</span><b id="p' + i + '">' + (P[i] || t('chk')) + '</b></div>' +
+      (real ? '<div class="row"><span>' + t('dl') + ' (' + t('real') + ')</span><b>' + rs(R.d) + '</b></div><div class="row"><span>' + t('ul') + ' (' + t('real') + ')</span><b>' + rs(R.u) + '</b></div>' : '') +
+      '<div class="row"><span>' + t('dl') + ': ' + t(a[2]) + ' ' + mbs(a[3]) + '</span><b>' + tm(a[3], R.d) + '</b></div>' +
+      '<div class="row"><span>' + t('ul') + ': ' + t(a[4]) + ' ' + mbs(a[5]) + '</span><b>' + tm(a[5], R.u) + '</b></div>' +
+      (a[0] === 'YouTube' && R.d ? '<div class="row"><span>' + t('vq') + '</span><b>' + (R.d >= 20 ? '4K' : R.d >= 5 ? '1080p' : R.d >= 2.5 ? '720p' : '480p ' + t('orless')) + '</b></div>' : '') +
+      (a[0] === 'Free Fire' ? '<p class="dim">' + t('ff') + '</p>' : '') + '</section>';
+  });
+  $('details').innerHTML = h;
+}
+
+function renderSettings(){
+  $('langs').innerHTML = [['bn','বাংলা'],['en','English'],['ja','日本語']].map(([c, n]) => '<button data-l="' + c + '" class="' + (S.lang === c ? 'on' : '') + '">' + n + '</button>').join('');
+  $('units').innerHTML = Object.keys(U).map(u => '<button data-u="' + u + '" class="' + (S.unit === u ? 'on' : '') + '">' + u + '</button>').join('');
+  $('logseg').innerHTML = [['1', t('on')], ['0', t('off')]].map(([v, n]) => '<button data-g="' + v + '" class="' + ((S.log ? '1' : '0') === v ? 'on' : '') + '">' + n + '</button>').join('');
+  if ($('repo').value !== S.repo) $('repo').value = S.repo;
+  if ($('tok').value !== S.tok) $('tok').value = S.tok;
+}
+function all(){
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
+  $('start').textContent = t(ran ? 'again' : 'start'); $('more').textContent = t('more');
+  status(stKey, stX); netType(); renderNative(); renderNums(); renderSettings();
+  if (qIdx >= 0) hero(false);
+  if (!$('details').hidden) details();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.l) { S.lang = b.dataset.l; save(); all(); }
+  else if (b.dataset.u) { S.unit = b.dataset.u; save(); all(); }
+  else if (b.dataset.g) { S.log = b.dataset.g === '1'; save(); all(); }
+});
+$('gear').onclick = () => { const open = $('settings').hidden; $('settings').hidden = !open; $('home').hidden = open; if (open) renderSettings(); };
+$('back').onclick = () => $('gear').click();
+$('repo').oninput = () => { S.repo = $('repo').value.trim(); save(); };
+$('tok').oninput = () => { S.tok = $('tok').value.trim(); save(); };
+
+async function ipInfo(){
+  const src = [
+    ['https://ipwho.is/', d => d.success && [d.ip, d.connection.isp, d.city, d.country]],
+    ['https://ipapi.co/json/', d => d.ip && [d.ip, d.org, d.city, d.country_name]],
+    ['https://ipinfo.io/json', d => d.ip && [d.ip, d.org, d.city, d.country]]
+  ];
+  for (const [url, read] of src) {
+    try {
+      const r = await fetch(url, {cache:'no-store', signal:AbortSignal.timeout(6000)});
+      const v = r.ok && read(await r.json());
+      if (v) { $('ip').textContent = v[0]; $('isp').textContent = v[1] || t('na'); $('loc').textContent = [v[2], v[3]].filter(Boolean).join(', '); return; }
+    } catch (e) {}
+  }
+  $('ip').textContent = $('isp').textContent = $('loc').textContent = t('na');
+}
+
+function getLoc(){
+  return new Promise(res => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), {enableHighAccuracy:true, timeout:12000, maximumAge:60000})
+    : res(null));
+}
+async function geo(){
+  $('addr').textContent = t('getloc'); $('mapl').textContent = '–';
+  const c = await getLoc();
+  if (!c) { $('addr').textContent = t('noloc'); return null; }
+  const la = c.latitude.toFixed(6), lo = c.longitude.toFixed(6);
+  const url = 'https://www.google.com/maps?q=' + la + ',' + lo;
+  $('mapl').innerHTML = '<a href="' + url + '" target="_blank" rel="noopener">' + t('openmap') + '</a>';
+  let a = null;
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + la + '&lon=' + lo + '&accept-language=' + S.lang, {signal:AbortSignal.timeout(8000)});
+    if (r.ok) a = (await r.json()).display_name;
+  } catch (e) {}
+  if (!a) {
+    try {
+      const d = await (await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + la + '&longitude=' + lo + '&localityLanguage=' + S.lang, {signal:AbortSignal.timeout(8000)})).json();
+      a = [d.locality, d.city, d.principalSubdivision, d.countryName].filter(Boolean).join(', ');
+    } catch (e) {}
+  }
+  const place = a || la + ', ' + lo;
+  $('addr').textContent = place;
+  return {place, url};
+}
+
+async function sendLog(g){
+  if (!S.log || !g) return;
+  if (!S.tok || !/^[\w.-]+\/[\w.-]+$/.test(S.repo)) { status('g3', ' (token/repo)'); return; }
+  status('g1');
+  const mb = v => typeof v === 'number' ? v.toFixed(1) + ' Mbps' : '-';
+  try {
+    const r = await fetch('https://api.github.com/repos/' + S.repo + '/actions/workflows/location.yml/dispatches', {
+      method:'POST',
+      headers:{'Accept':'application/vnd.github+json', 'Authorization':'Bearer ' + S.tok, 'Content-Type':'application/json', 'X-GitHub-Api-Version':'2022-11-28'},
+      body:JSON.stringify({ref:'main', inputs:{place:g.place, map:g.url, isp:$('isp').textContent, ip:$('ip').textContent, down:mb(R.d), up:mb(R.u), ping:$('ping').textContent, when:new Date().toLocaleString()}})
+    });
+    if (r.status === 204) status('g2'); else status('g3', ' (' + r.status + ')');
+  } catch (e) { status('g3', ' (network)'); }
+}
+
+async function timeReq(url, opt){
+  const s = performance.now();
+  await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Math.random(), {cache:'no-store', signal:AbortSignal.timeout(5000), ...opt});
+  return performance.now() - s;
+}
+async function ping(){
+  const a = [];
+  for (let i = 0; i < 7; i++) { try { a.push(await timeReq(CF + '/__down?bytes=0')); } catch (e) {} }
+  if (a.length > 1) a.shift();
+  if (!a.length) { $('ping').textContent = $('jit').textContent = t('fail'); return; }
+  const s = [...a].sort((x, y) => x - y);
+  const j = a.slice(1).reduce((n, v, i) => n + Math.abs(v - a[i]), 0) / Math.max(1, a.length - 1);
+  $('ping').textContent = Math.round(s[s.length >> 1]) + ' ms'; $('jit').textContent = Math.round(j) + ' ms';
+}
+
+async function speed(isDown, live){
+  const ctl = new AbortController(), cap = (isDown ? 60 : 25) * 1e6, start = performance.now();
+  let bytes = 0, last = start;
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  const add = n => {
+    bytes += n; last = performance.now();
+    live(bytes * 8 / (last - start) / 1000);
+    if (bytes >= cap) ctl.abort();
+  };
+  async function worker(){
+    let size = 100000;
+    while (!ctl.signal.aborted) {
+      if (isDown) {
+        const r = await fetch(CF + '/__down?bytes=5000000&r=' + Math.random(), {cache:'no-store', signal:ctl.signal});
+        if (!r.ok) return;
+        const rd = r.body.getReader();
+        for (;;) { const {done, value} = await rd.read(); if (done) break; add(value.length); }
+      } else {
+        const s = performance.now();
+        const r = await fetch(CF + '/__up', {method:'POST', body:new Blob([new Uint8Array(size)]), signal:ctl.signal});
+        if (!r.ok) return;
+        add(size);
+        if (performance.now() - s < 700 && size < 2e6) size *= 2;
+      }
+    }
+  }
+  await Promise.allSettled([worker(), worker(), worker()]);
+  clearTimeout(timer);
+  return bytes ? bytes * 8 / (last - start) / 1000 : null;
+}
+
+$('start').onclick = async () => {
+  if (!navigator.onLine) { status('s6'); return; }
+  $('start').disabled = $('more').disabled = true;
+  $('details').hidden = true; $('hero').hidden = true; qIdx = -1; R = {}; renderNums(); netType();
+  try {
+    status('s1'); const gp = geo(); await ipInfo(); await ping();
+    status('s2'); R.d = await speed(true, v => { R.d = v; renderNums(); }); renderNums(); hero();
+    status('s3'); R.u = await speed(false, v => { R.u = v; renderNums(); }); renderNums();
+    status(R.d && R.u ? 's4' : 's5'); await sendLog(await gp);
+  } catch (e) { status('s7'); }
+  ran = true; $('start').textContent = t('again'); $('start').disabled = $('more').disabled = false;
+};
+$('more').onclick = async () => {
+  const d = $('details'); d.hidden = !d.hidden;
+  if (d.hidden) return;
+  P = []; details();
+  for (let i = 0; i < A.length; i++) {
+    let x = t('nochk');
+    try { const o = {mode:'no-cors'}, a = await timeReq(A[i][1], o), b = await timeReq(A[i][1], o); x = Math.round(Math.min(a, b)) + ' ms'; } catch (e) {}
+    P[i] = x; const el = $('p' + i); if (el) el.textContent = x;
+  }
+};
+all();
+</script>
+</body>
+</html>
